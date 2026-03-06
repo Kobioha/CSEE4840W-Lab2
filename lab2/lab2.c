@@ -126,11 +126,13 @@ static const char keycode_to_ascii_shifted[128] = {
 static void display_message(const char *msg)
 {
   int col = 0;
+  int ended_with_newline = 0;
 
   while (*msg) {
     if (*msg == '\n') {
       recv_row++;
       col = 0;
+      ended_with_newline = 1;
       if (recv_row > RECV_BOTTOM) {
         fbscrollup(RECV_TOP, RECV_BOTTOM);
         recv_row = RECV_BOTTOM;
@@ -152,16 +154,19 @@ static void display_message(const char *msg)
 
     fbputchar(*msg, recv_row, col);
     col++;
+    ended_with_newline = 0;
     msg++;
   }
 
-  /* Advance to next row for the next message */
-  recv_row++;
-  if (recv_row > RECV_BOTTOM) {
-    fbscrollup(RECV_TOP, RECV_BOTTOM);
-    recv_row = RECV_BOTTOM;
+  /* If message did not already end with newline, advance to next row. */
+  if (!ended_with_newline) {
+    recv_row++;
+    if (recv_row > RECV_BOTTOM) {
+      fbscrollup(RECV_TOP, RECV_BOTTOM);
+      recv_row = RECV_BOTTOM;
+    }
+    fbclearrow(recv_row);
   }
-  fbclearrow(recv_row);
 }
 
 /* Redraw the input area (rows 22-23) with buffer contents and cursor.
@@ -229,9 +234,6 @@ static void handle_enter(void)
   /* Send to server with newline */
   snprintf(sendbuf, sizeof(sendbuf), "%s\n", input_buf);
   write(sockfd, sendbuf, strlen(sendbuf));
-
-  /* Display in receive area */
-  display_message(input_buf);
 
   /* Clear input buffer and redraw */
   input_len = 0;
@@ -388,7 +390,6 @@ void *network_thread_f(void *ignored)
   /* Receive data */
   while ( (n = read(sockfd, &recvBuf, BUFFER_SIZE - 1)) > 0 ) {
     recvBuf[n] = '\0';
-    printf("%s", recvBuf);
 
     pthread_mutex_lock(&display_mutex);
     display_message(recvBuf);
